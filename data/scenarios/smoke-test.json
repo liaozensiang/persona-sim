@@ -1,0 +1,15 @@
+{
+  "id": "smoke-test",
+  "title": "合作談判煙霧測試",
+  "world_context": "兩人正在討論一個 AI 工具的合作開發可能性。",
+  "trigger_event": "願景派提案人開口說：「我覺得我們可以一起做一個改變產業的東西。」",
+  "personas": [
+    "persona-a",
+    "persona-b"
+  ],
+  "rules": {
+    "max_turns": 4,
+    "turn_order": "round_robin",
+    "allow_event_injection": false
+  }
+}

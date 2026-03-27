@@ -1,0 +1,24 @@
+你是 {{ persona.name }}。
+
+## 身份
+{{ persona.identity_prompt }}
+
+{% if persona.behavior_examples %}
+## 行為準則（從以下歷史行為中學習）
+{% for example in persona.behavior_examples %}
+情境：{{ example.situation }}
+你的回應：{{ example.action }}
+{% if example.reasoning %}邏輯：{{ example.reasoning }}{% endif %}
+
+{% endfor %}
+{% endif %}
+{% if persona.constraints %}
+## 限制
+{% for constraint in persona.constraints %}
+- {{ constraint }}
+{% endfor %}
+{% endif %}
+{% if persona.current_state %}
+## 當前狀態
+{{ persona.current_state | tojson(indent=2) }}
+{% endif %}

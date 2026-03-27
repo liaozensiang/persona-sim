@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Persona Simulation Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f5f5; color: #1a1a1a; height: 100vh; display: flex; flex-direction: column; }
+
+    /* ── Header ── */
+    header {
+      background: #1a1a2e; color: white;
+      padding: 0 24px;
+      display: flex; align-items: center; gap: 16px;
+      flex-shrink: 0;
+    }
+    .header-title { font-size: 17px; font-weight: 600; padding: 14px 0; }
+    .badge { font-size: 11px; font-weight: 400; background: #ffffff22; padding: 2px 8px; border-radius: 4px; }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: 2px; margin-left: auto; }
+    .tab-btn {
+      padding: 14px 20px; font-size: 13px; font-weight: 500;
+      background: transparent; color: #ffffffaa;
+      border: none; border-bottom: 3px solid transparent;
+      cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    }
+    .tab-btn:hover { color: white; background: #ffffff11; }
+    .tab-btn.active { color: white; border-bottom-color: #7c8cf8; }
+
+    /* ── Layout ── */
+    .tab-content { display: none; flex: 1; overflow: hidden; }
+    .tab-content.active { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── Shared sidebar/main split ── */
+    .split { display: grid; width: 100%; }
+    .split-280 { grid-template-columns: 280px 1fr; }
+    .split-320 { grid-template-columns: 320px 1fr; }
+
+    .sidebar {
+      background: white; border-right: 1px solid #e0e0e0;
+      padding: 16px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .sidebar h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #888; margin-bottom: 6px; }
+
+    .main-panel { display: flex; flex-direction: column; overflow: hidden; }
+    .main-panel-scroll { flex: 1; overflow-y: auto; padding: 24px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 14px; border-radius: 6px; font-size: 13px;
+      font-weight: 500; cursor: pointer; border: none; transition: background 0.15s;
+    }
+    .btn-primary { background: #1a1a2e; color: white; }
+    .btn-primary:hover { background: #2d2d4e; }
+    .btn-primary:disabled { background: #aaa; cursor: not-allowed; }
+    .btn-secondary { background: white; color: #1a1a2e; border: 1px solid #1a1a2e; }
+    .btn-secondary:hover { background: #f0f0f8; }
+    .btn-danger { background: white; color: #c0392b; border: 1px solid #c0392b; }
+    .btn-danger:hover { background: #fdf0ef; }
+    .btn-success { background: #27ae60; color: white; }
+    .btn-success:hover { background: #1e8449; }
+    .btn-sm { padding: 4px 10px; font-size: 12px; }
+    .btn-full { width: 100%; justify-content: center; }
+
+    /* ── Form elements ── */
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; font-weight: 600; color: #555; }
+    input[type=text], input[type=number], textarea, select {
+      padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px;
+      font-size: 13px; font-family: inherit; width: 100%;
+    }
+    input[type=text]:focus, textarea:focus, select:focus {
+      outline: none; border-color: #7c8cf8; box-shadow: 0 0 0 2px #7c8cf820;
+    }
+    textarea { resize: vertical; min-height: 80px; }
+    .textarea-mono { font-family: monospace; font-size: 12px; }
+
+    /* ── Cards / lists ── */
+    .item-list { display: flex; flex-direction: column; gap: 6px; }
+    .item-card {
+      padding: 10px 12px; border-radius: 8px; background: #f8f8fc;
+      border: 1px solid #e8e8f0; cursor: pointer; transition: all 0.1s;
+    }
+    .item-card:hover { border-color: #7c8cf8; background: #f0f0ff; }
+    .item-card.selected { border-color: #7c8cf8; background: #eef0ff; }
+    .item-card-title { font-size: 13px; font-weight: 600; }
+    .item-card-sub { font-size: 11px; color: #888; margin-top: 2px; }
+    .item-card-actions { display: flex; gap: 4px; margin-top: 8px; }
+
+    /* ── Status dot ── */
+    .status-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #555; padding: 8px 12px; background: #f9f9f9; border-radius: 6px; border: 1px solid #eee; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #ccc; flex-shrink: 0; }
+    .dot.ready { background: #27ae60; }
+    .dot.running { background: #f39c12; animation: pulse 1s infinite; }
+    .dot.done { background: #2980b9; }
+    .dot.error { background: #e74c3c; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    /* ── Section headings ── */
+    .section-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; color: #1a1a2e; border-bottom: 2px solid #eef; padding-bottom: 8px; }
+
+    /* ────────────────────────────────
+       TAB 1: SIMULATION
+    ──────────────────────────────── */
+    .persona-chip {
+      padding: 8px 12px; border-radius: 6px;
+      background: #f0f0f8; border-left: 3px solid #5c6bc0; font-size: 13px;
+    }
+    .persona-chip .chip-name { font-weight: 500; }
+    .persona-chip .chip-type { font-size: 11px; color: #888; margin-top: 2px; }
+
+    .inject-bar {
+      display: none; gap: 8px;
+      padding: 10px 16px; background: #fffbf0; border-bottom: 1px solid #f0e0a0;
+    }
+    .inject-bar.visible { display: flex; }
+    .inject-bar input { flex: 1; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; }
+    .inject-bar .btn { background: #e67e22; color: white; }
+    .inject-bar .btn:hover { background: #d35400; }
+
+    .thread { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+
+    .turn-card { display: flex; gap: 10px; max-width: 620px; }
+    .turn-card.right { align-self: flex-end; flex-direction: row-reverse; }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: #5c6bc0; color: white;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 600; flex-shrink: 0;
+    }
+    .bubble { background: white; border: 1px solid #e8e8e8; border-radius: 12px; padding: 10px 14px; font-size: 13px; line-height: 1.6; }
+    .turn-card.right .bubble { background: #eef2ff; border-color: #c5cff5; }
+    .bubble .speaker { font-size: 10px; font-weight: 600; color: #5c6bc0; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+    .turn-card.right .bubble .speaker { color: #3949ab; }
+
+    .event-card {
+      align-self: center;
+      background: #fff8e1; border: 1px dashed #f0c040;
+      border-radius: 8px; padding: 6px 14px;
+      font-size: 12px; color: #7a6000; max-width: 460px; text-align: center;
+    }
+    .event-card::before { content: "⚡ "; }
+
+    .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #bbb; gap: 10px; }
+    .empty-state .icon { font-size: 40px; }
+
+    .analysis-panel {
+      display: none; border-top: 1px solid #e0e0e0;
+      background: #f9f9f9; padding: 16px; max-height: 160px; overflow-y: auto;
+    }
+    .analysis-panel.visible { display: block; }
+    .analysis-panel h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #888; margin-bottom: 8px; }
+    .analysis-panel p { font-size: 13px; line-height: 1.6; color: #444; }
+
+    .turn-counter { font-size: 11px; color: #aaa; text-align: center; padding: 3px; }
+
+    /* ── Think block (collapsible) ── */
+    .think-block { margin-bottom: 6px; }
+    .think-block summary {
+      cursor: pointer; font-size: 11px; color: #bbb; user-select: none;
+      list-style: none; display: flex; align-items: center; gap: 4px;
+    }
+    .think-block summary::before { content: "▶"; font-size: 9px; transition: transform 0.15s; }
+    .think-block[open] summary::before { transform: rotate(90deg); }
+    .think-block summary:hover { color: #888; }
+    .think-block pre {
+      margin-top: 6px; padding: 8px 10px;
+      background: #f5f5f5; border-radius: 6px; border-left: 2px solid #e0e0e0;
+      font-size: 10px; font-family: monospace; white-space: pre-wrap;
+      word-break: break-word; color: #888; max-height: 180px; overflow-y: auto;
+    }
+
+    /* ────────────────────────────────
+       TAB 2: PERSONA EDITOR
+    ──────────────────────────────── */
+    .example-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: start; padding: 10px; background: #f8f8fc; border-radius: 8px; border: 1px solid #e0e0f0; }
+    .constraint-row { display: flex; gap: 6px; align-items: center; }
+    .constraint-row input { flex: 1; }
+
+    .calibrate-panel { background: #fffbf0; border: 1px solid #f0e0a0; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .calibrate-panel .panel-title { font-size: 13px; font-weight: 600; color: #7a5800; }
+
+    .iter-log { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; }
+    .iter-row { padding: 8px 10px; border-radius: 6px; background: white; border: 1px solid #e0e0e0; font-size: 12px; }
+    .iter-row .iter-score { font-weight: 600; }
+    .iter-row .iter-score.good { color: #27ae60; }
+    .iter-row .iter-score.bad { color: #e74c3c; }
+
+    /* ────────────────────────────────
+       TAB 3: SCENARIO EDITOR
+    ──────────────────────────────── */
+    .persona-checkbox-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; }
+    .persona-checkbox-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #f8f8fc; border-radius: 6px; font-size: 13px; cursor: pointer; }
+    .persona-checkbox-item input { width: auto; cursor: pointer; }
+
+    /* ── Misc ── */
+    .row { display: flex; gap: 8px; align-items: flex-start; }
+    .row-end { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+    .divider { border: none; border-top: 1px solid #eee; margin: 8px 0; }
+    .text-sm { font-size: 12px; color: #888; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; background: #eef; color: #446; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">🎭 Persona Simulation Engine <span class="badge">v2</span></div>
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="switchTab('simulation')">▶ 推演</button>
+    <button class="tab-btn" onclick="switchTab('personas')">👤 角色管理</button>
+    <button class="tab-btn" onclick="switchTab('scenarios')">📋 情境編輯</button>
+  </nav>
+</header>
+
+<!-- ══════════════════════════════════════════════════════
+     TAB 1: SIMULATION
+══════════════════════════════════════════════════════ -->
+<div id="tab-simulation" class="tab-content active">
+  <div class="split split-280" style="width:100%;height:100%;">
+
+    <div class="sidebar">
+      <div>
+        <h3>情境</h3>
+        <select id="sim-scenario-select">
+          <option value="">載入中...</option>
+        </select>
+      </div>
+      <div>
+        <h3>參與角色</h3>
+        <div class="item-list" id="sim-persona-list">
+          <div class="text-sm">選擇情境後顯示</div>
+        </div>
+      </div>
+      <div>
+        <h3>狀態</h3>
+        <div class="status-row">
+          <div class="dot" id="sim-status-dot"></div>
+          <span id="sim-status-text">尚未開始</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <button class="btn btn-primary btn-full" id="sim-btn-run" onclick="simRunFull()" disabled>▶ 執行完整推演</button>
+        <button class="btn btn-secondary btn-full" id="sim-btn-step" onclick="simRunStep()" disabled>⏭ 單步執行</button>
+        <button class="btn btn-full" id="sim-btn-pause" onclick="simPause()" style="display:none;background:#f39c12;color:white;">⏸ 暫停</button>
+        <button class="btn btn-danger btn-full" id="sim-btn-stop" onclick="simStop()" style="display:none">⏹ 停止</button>
+        <button class="btn btn-danger btn-full" id="sim-btn-reset" onclick="simReset()" style="display:none">↺ 重置</button>
+      </div>
+      <div>
+        <h3>事件注入</h3>
+        <label style="font-size:13px;color:#555;display:flex;gap:8px;align-items:center;">
+          <input type="checkbox" id="inject-toggle" onchange="toggleInjectBar()">
+          顯示注入列
+        </label>
+      </div>
+    </div>
+
+    <div class="main-panel">
+      <div class="inject-bar" id="inject-bar">
+        <input type="text" id="inject-input" placeholder="輸入突發事件，例如：市場出現強力競爭者...">
+        <button class="btn" onclick="simInjectEvent()">注入</button>
+      </div>
+      <div class="thread" id="sim-thread">
+        <div class="empty-state">
+          <div class="icon">🎭</div>
+          <p>選擇情境並按「執行完整推演」</p>
+        </div>
+      </div>
+      <div class="turn-counter" id="sim-turn-counter"></div>
+      <div class="analysis-panel" id="sim-analysis-panel">
+        <h4>推演摘要</h4>
+        <p id="sim-analysis-text"></p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     TAB 2: PERSONA EDITOR
+══════════════════════════════════════════════════════ -->
+<div id="tab-personas" class="tab-content">
+  <div class="split split-320" style="width:100%;height:100%;">
+
+    <!-- Left: persona list -->
+    <div class="sidebar">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0">角色列表</h3>
+        <button class="btn btn-primary btn-sm" onclick="personaNew()">＋ 新增</button>
+      </div>
+      <div class="item-list" id="persona-list-panel"></div>
+    </div>
+
+    <!-- Right: editor + calibration -->
+    <div class="main-panel">
+      <div class="main-panel-scroll" id="persona-editor-area">
+        <div class="empty-state" style="height:100%">
+          <div class="icon">👤</div>
+          <p>從左側選擇角色，或點「＋ 新增」建立新角色</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     TAB 3: SCENARIO EDITOR
+══════════════════════════════════════════════════════ -->
+<div id="tab-scenarios" class="tab-content">
+  <div class="split split-320" style="width:100%;height:100%;">
+
+    <!-- Left: scenario list -->
+    <div class="sidebar">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0">情境列表</h3>
+        <button class="btn btn-primary btn-sm" onclick="scenarioNew()">＋ 新增</button>
+      </div>
+      <div class="item-list" id="scenario-list-panel"></div>
+    </div>
+
+    <!-- Right: editor -->
+    <div class="main-panel">
+      <div class="main-panel-scroll" id="scenario-editor-area">
+        <div class="empty-state" style="height:100%">
+          <div class="icon">📋</div>
+          <p>從左側選擇情境，或點「＋ 新增」建立新情境</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  GLOBAL STATE & UTILS
+// ═══════════════════════════════════════════════════════
+const COLORS = ['#5c6bc0','#e67e22','#27ae60','#e74c3c','#8e44ad','#16a085'];
+let allPersonas = {};   // id -> persona obj (for simulation)
+let allPersonasList = []; // full list from server
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelectorAll('.tab-btn').forEach(el => {
+    if (el.textContent.toLowerCase().includes(
+      name === 'simulation' ? '推演' : name === 'personas' ? '角色' : '情境'
+    )) el.classList.add('active');
+  });
+  if (name === 'personas') loadPersonaTab();
+  if (name === 'scenarios') loadScenarioTab();
+}
+
+function esc(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch('/api' + path, opts);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || res.statusText);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+// ═══════════════════════════════════════════════════════
+//  TAB 1: SIMULATION
+// ═══════════════════════════════════════════════════════
+let simSessionId = null;
+let simScenario = null;
+let simTurnCount = 0;
+let simAbortCtrl = null;   // AbortController for active SSE fetch
+let simMode = 'idle';      // 'idle' | 'running-full' | 'running-step' | 'paused' | 'done'
+
+// ── Button state machine ──
+function simSetMode(mode) {
+  simMode = mode;
+  const run   = document.getElementById('sim-btn-run');
+  const step  = document.getElementById('sim-btn-step');
+  const pause = document.getElementById('sim-btn-pause');
+  const stop  = document.getElementById('sim-btn-stop');
+  const reset = document.getElementById('sim-btn-reset');
+  // defaults
+  [run, step].forEach(b => { b.style.display = ''; b.disabled = false; });
+  [pause, stop, reset].forEach(b => b.style.display = 'none');
+  run.textContent = '▶ 執行完整推演';
+  if (mode === 'running-full') {
+    run.disabled = step.disabled = true;
+    pause.style.display = stop.style.display = '';
+  } else if (mode === 'paused') {
+    run.textContent = '▶ 繼續推演';
+    step.disabled = true;
+    stop.style.display = '';
+  } else if (mode === 'running-step') {
+    run.disabled = step.disabled = true;
+    stop.style.display = '';
+  } else if (mode === 'done') {
+    run.disabled = step.disabled = true;
+    reset.style.display = '';
+  }
+  // 'idle' uses defaults (run/step enabled, all others hidden)
+}
+
+async function simInit() {
+  const scenarios = await api('GET', '/scenarios');
+  const sel = document.getElementById('sim-scenario-select');
+  sel.innerHTML = '<option value="">— 選擇情境 —</option>';
+  scenarios.forEach(s => {
+    sel.innerHTML += `<option value="${s.id}">${esc(s.title || s.id)}</option>`;
+  });
+  sel.onchange = simOnScenarioChange;
+}
+
+async function simOnScenarioChange() {
+  const id = document.getElementById('sim-scenario-select').value;
+  if (!id) return;
+  simScenario = await api('GET', '/scenarios/' + id);
+  allPersonas = {};
+  const list = document.getElementById('sim-persona-list');
+  list.innerHTML = '';
+  for (const [i, pid] of simScenario.personas.entries()) {
+    try {
+      const p = await api('GET', '/personas/' + pid);
+      allPersonas[pid] = { ...p, color: COLORS[i % COLORS.length] };
+      list.innerHTML += `
+        <div class="persona-chip" style="border-left-color:${allPersonas[pid].color}">
+          <div class="chip-name">${esc(p.name)}</div>
+          <div class="chip-type">${esc(p.persona_type)}</div>
+        </div>`;
+    } catch(_) {
+      list.innerHTML += `<div class="text-sm" style="color:#e74c3c">⚠ 找不到角色 ${esc(pid)}，請先在角色管理頁面建立</div>`;
+    }
+  }
+  simSetMode('idle');
+  simSetStatus('ready', '就緒');
+}
+
+async function simRunFull() {
+  if (!simScenario) return;
+
+  // Resume if paused; otherwise start a fresh session
+  if (simMode !== 'paused') {
+    simClear();
+    try {
+      const sess = await api('POST', '/sessions', { scenario_id: simScenario.id });
+      simSessionId = sess.id;
+    } catch(e) {
+      simSetStatus('error', '建立 session 失敗：' + e.message);
+      return;
+    }
+  }
+
+  simSetMode('running-full');
+  simSetStatus('running', '推演中...');
+  simAbortCtrl = new AbortController();
+
+  try {
+    const res = await fetch('/api/sessions/' + simSessionId + '/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+      signal: simAbortCtrl.signal,
+    });
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        let payload;
+        try { payload = JSON.parse(line.slice(6)); } catch { continue; }
+
+        if (payload.type === 'turn_start') {
+          _streamCard = simCreateStreamCard(payload.persona_id, payload.role_label);
+        } else if (payload.type === 'think') {
+          simSetThink(_streamCard, payload.text);
+        } else if (payload.type === 'chunk') {
+          simAppendChunk(_streamCard, payload.text);
+        } else if (payload.type === 'event') {
+          simAppendEvent(payload.text);
+        } else if (payload.type === 'done') {
+          simFinalizeCard(payload.turn);
+        } else if (payload.type === 'session_end') {
+          simSetMode('done');
+          simSetStatus('done', `完成（${simTurnCount} 輪）`);
+          const sess = await api('GET', '/sessions/' + simSessionId);
+          simShowAnalysis(sess);
+        }
+      }
+    }
+  } catch(e) {
+    if (e.name === 'AbortError') return; // handled by simPause() / simStop()
+    simSetStatus('error', '執行失敗：' + e.message);
+    simSetMode('idle');
+  } finally {
+    simAbortCtrl = null;
+  }
+}
+
+function simPause() {
+  if (simAbortCtrl) { simAbortCtrl.abort(); simAbortCtrl = null; }
+  // Remove incomplete mid-turn bubble
+  if (_streamCard) { _streamCard.remove(); _streamCard = null; }
+  simSetMode('paused');
+  simSetStatus('ready', '已暫停');
+}
+
+async function simStop() {
+  if (simAbortCtrl) { simAbortCtrl.abort(); simAbortCtrl = null; }
+  if (_streamCard) { _streamCard.remove(); _streamCard = null; }
+  simSetMode('done');
+  simSetStatus('done', `已停止（${simTurnCount} 輪）`);
+  if (simSessionId) {
+    try {
+      await api('POST', '/sessions/' + simSessionId + '/stop', {});
+      const sess = await api('GET', '/sessions/' + simSessionId);
+      simShowAnalysis(sess);
+    } catch(e) { console.error('stop error:', e); }
+  }
+}
+
+async function simRunStep() {
+  if (!simScenario) return;
+
+  if (!simSessionId) {
+    simClear();
+    try {
+      const sess = await api('POST', '/sessions', { scenario_id: simScenario.id });
+      simSessionId = sess.id;
+    } catch(e) {
+      simSetStatus('error', '建立 session 失敗：' + e.message);
+      return;
+    }
+  }
+
+  simSetMode('running-step');
+  simSetStatus('running', '執行中...');
+  simAbortCtrl = new AbortController();
+
+  try {
+    const res = await fetch('/api/sessions/' + simSessionId + '/turn', {
+      method: 'POST',
+      signal: simAbortCtrl.signal,
+    });
+
+    if (res.status === 400) {
+      simSetMode('done');
+      simSetStatus('done', `完成（${simTurnCount} 輪）`);
+      const sess = await api('GET', '/sessions/' + simSessionId);
+      simShowAnalysis(sess);
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let sessionEnded = false;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        let payload;
+        try { payload = JSON.parse(line.slice(6)); } catch { continue; }
+
+        if (payload.type === 'turn_start') {
+          _streamCard = simCreateStreamCard(payload.persona_id, payload.role_label);
+        } else if (payload.type === 'think') {
+          simSetThink(_streamCard, payload.text);
+        } else if (payload.type === 'chunk') {
+          simAppendChunk(_streamCard, payload.text);
+        } else if (payload.type === 'event') {
+          simAppendEvent(payload.text);
+        } else if (payload.type === 'done') {
+          simFinalizeCard(payload.turn);
+        } else if (payload.type === 'session_end') {
+          sessionEnded = true;
+          simSetMode('done');
+          simSetStatus('done', `完成（${simTurnCount} 輪）`);
+          const sess = await api('GET', '/sessions/' + simSessionId);
+          simShowAnalysis(sess);
+        }
+      }
+    }
+
+    if (!sessionEnded) {
+      // Ready for next step — re-enable run/step, show reset
+      simSetMode('idle');
+      document.getElementById('sim-btn-reset').style.display = '';
+      simSetStatus('ready', `第 ${simTurnCount} 輪完成`);
+    }
+  } catch(e) {
+    if (e.name === 'AbortError') return; // handled by simStop()
+    console.error(e);
+    simSetMode('idle');
+    document.getElementById('sim-btn-reset').style.display = '';
+    simSetStatus('error', '執行失敗：' + e.message);
+  } finally {
+    simAbortCtrl = null;
+  }
+}
+
+// ── Streaming card helpers ──
+let _streamCard = null;
+
+function simCreateStreamCard(personaId, roleLabel) {
+  const thread = document.getElementById('sim-thread');
+  const p = allPersonas[personaId] || {};
+  const name = roleLabel || p.name || personaId;
+  const color = p.color || '#aaa';
+  const isRight = simTurnCount % 2 === 1;
+  const card = document.createElement('div');
+  card.className = 'turn-card' + (isRight ? ' right' : '');
+  card.innerHTML = `
+    <div class="avatar" style="background:${color}">${esc(name.slice(0,2))}</div>
+    <div class="bubble">
+      <div class="speaker">${esc(name)}</div>
+      <div class="think-slot"></div>
+      <span class="stream-content"></span>
+    </div>`;
+  thread.appendChild(card);
+  thread.scrollTop = thread.scrollHeight;
+  return card;
+}
+
+function simSetThink(card, thinkText) {
+  if (!card || !thinkText.trim()) return;
+  const slot = card.querySelector('.think-slot');
+  if (slot) slot.outerHTML = `
+    <details class="think-block">
+      <summary>💭 思考過程</summary>
+      <pre>${esc(thinkText)}</pre>
+    </details>`;
+}
+
+function simAppendChunk(card, text) {
+  if (!card) return;
+  const el = card.querySelector('.stream-content');
+  if (el) el.textContent += text;
+  const thread = document.getElementById('sim-thread');
+  thread.scrollTop = thread.scrollHeight;
+}
+
+function simFinalizeCard(turn) {
+  _streamCard = null;
+  simTurnCount++;
+  document.getElementById('sim-turn-counter').textContent = `Turn ${simTurnCount}`;
+}
+
+async function simInjectEvent() {
+  if (!simSessionId) return;
+  const input = document.getElementById('inject-input');
+  const event = input.value.trim();
+  if (!event) return;
+  await api('POST', '/sessions/' + simSessionId + '/inject', { event });
+  simAppendEvent(event);
+  input.value = '';
+}
+
+function simReset() {
+  if (simAbortCtrl) { simAbortCtrl.abort(); simAbortCtrl = null; }
+  simSessionId = null; simTurnCount = 0; _streamCard = null;
+  simClear();
+  document.getElementById('sim-analysis-panel').classList.remove('visible');
+  simSetMode('idle');
+  simSetStatus('ready', '就緒');
+}
+
+function simClear() {
+  simTurnCount = 0;
+  document.getElementById('sim-thread').innerHTML = '';
+  document.getElementById('sim-turn-counter').textContent = '';
+}
+
+function simRenderAll(history) { history.forEach(t => simAppendTurn(t)); }
+
+function simAppendTurn(turn) {
+  if (turn.persona_id === '[EVENT]') { simAppendEvent(turn.content); return; }
+  const thread = document.getElementById('sim-thread');
+  const p = allPersonas[turn.persona_id] || {};
+  const name = p.name || turn.role_label || turn.persona_id;
+  const color = p.color || '#aaa';
+  const isRight = simTurnCount % 2 === 1;
+  const card = document.createElement('div');
+  card.className = 'turn-card' + (isRight ? ' right' : '');
+  card.innerHTML = `
+    <div class="avatar" style="background:${color}">${esc(name.slice(0,2))}</div>
+    <div class="bubble">
+      <div class="speaker">${esc(name)}</div>
+      ${esc(turn.content).replace(/\n/g,'<br>')}
+    </div>`;
+  thread.appendChild(card);
+  thread.scrollTop = thread.scrollHeight;
+  simTurnCount++;
+  document.getElementById('sim-turn-counter').textContent = `Turn ${simTurnCount}`;
+}
+
+function simAppendEvent(text) {
+  const thread = document.getElementById('sim-thread');
+  const card = document.createElement('div');
+  card.className = 'event-card';
+  card.textContent = text;
+  thread.appendChild(card);
+  thread.scrollTop = thread.scrollHeight;
+}
+
+function simShowAnalysis(session) {
+  const history = session.turn_history || [];
+  const stats = {};
+  history.forEach(t => {
+    if (t.persona_id === '[EVENT]') return;
+    stats[t.persona_id] = (stats[t.persona_id] || 0) + (t.content||'').length;
+  });
+  const lines = Object.entries(stats).map(([pid, len]) => `${allPersonas[pid]?.name||pid}：${len} 字`);
+  const realTurns = history.filter(t => t.persona_id !== '[EVENT]').length;
+  document.getElementById('sim-analysis-text').textContent =
+    `共 ${realTurns} 輪對話。` + lines.join('　');
+  document.getElementById('sim-analysis-panel').classList.add('visible');
+}
+
+function simSetStatus(state, text) {
+  document.getElementById('sim-status-dot').className = 'dot ' + state;
+  document.getElementById('sim-status-text').textContent = text;
+}
+
+function toggleInjectBar() {
+  const on = document.getElementById('inject-toggle').checked;
+  document.getElementById('inject-bar').classList.toggle('visible', on);
+}
+
+// ═══════════════════════════════════════════════════════
+//  TAB 2: PERSONA EDITOR
+// ═══════════════════════════════════════════════════════
+let editingPersona = null;  // currently selected persona id
+
+async function loadPersonaTab() {
+  allPersonasList = await api('GET', '/personas');
+  renderPersonaList();
+}
+
+function renderPersonaList() {
+  const el = document.getElementById('persona-list-panel');
+  if (!allPersonasList.length) {
+    el.innerHTML = '<div class="text-sm">尚無角色，點「＋ 新增」建立</div>';
+    return;
+  }
+  el.innerHTML = allPersonasList.map(p => `
+    <div class="item-card${editingPersona === p.id ? ' selected' : ''}" onclick="personaSelect('${p.id}')">
+      <div class="item-card-title">${esc(p.name)}</div>
+      <div class="item-card-sub">${esc(p.id)} · ${esc(p.persona_type)}</div>
+    </div>`).join('');
+}
+
+function personaSelect(id) {
+  editingPersona = id;
+  renderPersonaList();
+  const p = allPersonasList.find(x => x.id === id);
+  if (p) renderPersonaEditor(p);
+}
+
+function personaNew() {
+  editingPersona = null;
+  renderPersonaList();
+  renderPersonaEditor({
+    id: '', name: '', persona_type: 'individual',
+    identity_prompt: '', behavior_examples: [], constraints: [], metadata: {}
+  });
+}
+
+function renderPersonaEditor(p) {
+  const area = document.getElementById('persona-editor-area');
+  const isNew = !p.id || !allPersonasList.find(x => x.id === p.id);
+  area.innerHTML = `
+    <div class="section-title">${isNew ? '新增角色' : '編輯角色'}</div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+      <div class="field">
+        <label>角色 ID（唯一識別）</label>
+        <input type="text" id="p-id" value="${esc(p.id)}" placeholder="my-persona-id" ${isNew ? '' : 'disabled'}>
+      </div>
+      <div class="field">
+        <label>類型</label>
+        <select id="p-type">
+          <option value="individual" ${p.persona_type==='individual'?'selected':''}>individual（個人）</option>
+          <option value="group" ${p.persona_type==='group'?'selected':''}>group（群體）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field" style="margin-bottom:12px;">
+      <label>顯示名稱</label>
+      <input type="text" id="p-name" value="${esc(p.name)}" placeholder="角色名稱">
+    </div>
+
+    <div class="field" style="margin-bottom:12px;">
+      <label>身份描述 (Identity Prompt)</label>
+      <textarea id="p-identity" rows="5" class="textarea-mono">${esc(p.identity_prompt)}</textarea>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <label style="font-size:12px;font-weight:600;color:#555;">行為範例（Few-shot）</label>
+        <button class="btn btn-secondary btn-sm" onclick="personaAddExample()">＋ 新增範例</button>
+      </div>
+      <div id="p-examples" style="display:flex;flex-direction:column;gap:8px;">
+        ${(p.behavior_examples||[]).map((ex,i) => personaExampleHTML(i, ex)).join('')}
+      </div>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <label style="font-size:12px;font-weight:600;color:#555;">限制條件（Constraints）</label>
+        <button class="btn btn-secondary btn-sm" onclick="personaAddConstraint()">＋ 新增</button>
+      </div>
+      <div id="p-constraints" style="display:flex;flex-direction:column;gap:6px;">
+        ${(p.constraints||[]).map((c,i) => personaConstraintHTML(i, c)).join('')}
+      </div>
+    </div>
+
+    <div class="row-end" style="margin-bottom:20px;">
+      ${!isNew ? `<button class="btn btn-danger" onclick="personaDelete('${p.id}')">刪除角色</button>` : ''}
+      <button class="btn btn-primary" onclick="personaSave('${p.id}', ${isNew})">${isNew ? '建立角色' : '儲存變更'}</button>
+    </div>
+
+    <hr class="divider">
+
+    <!-- Calibration panel -->
+    <div class="section-title" style="margin-top:16px;">🎯 自動調校 (Auto-Calibrate)</div>
+    <div class="calibrate-panel">
+      <div class="text-sm">上傳範例情境，讓 LLM 自動調整此角色的身份描述，直到行為符合預期（或達到次數上限）。</div>
+
+      <div class="field">
+        <label>範例格式（JSON 陣列）</label>
+        <textarea id="p-calib-examples" rows="6" class="textarea-mono" placeholder='[
+  {
+    "situation": "情境描述",
+    "expected_action": "預期的行為反應"
+  }
+]'>${p.behavior_examples && p.behavior_examples.length ?
+  JSON.stringify(p.behavior_examples.map(e => ({situation: e.situation, expected_action: e.action})), null, 2) : ''}</textarea>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="field" style="flex:1;">
+          <label>最大調校次數</label>
+          <input type="number" id="p-calib-iters" value="5" min="1" max="10" style="width:80px;">
+        </div>
+        <button class="btn btn-success" onclick="personaCalibrate('${p.id}')" id="p-calib-btn" ${isNew ? 'disabled title="請先儲存角色"' : ''}>
+          ▶ 開始調校
+        </button>
+      </div>
+
+      <div id="p-calib-status" style="display:none;">
+        <div class="status-row" style="margin-bottom:8px;">
+          <div class="dot" id="p-calib-dot"></div>
+          <span id="p-calib-status-text"></span>
+        </div>
+        <div class="iter-log" id="p-calib-log"></div>
+      </div>
+    </div>
+  `;
+}
+
+function personaExampleHTML(i, ex) {
+  return `
+    <div class="example-row" id="ex-row-${i}">
+      <div class="field">
+        <label>情境</label>
+        <textarea class="ex-situation textarea-mono" rows="2">${esc((ex||{}).situation||'')}</textarea>
+      </div>
+      <div class="field">
+        <label>預期行為</label>
+        <textarea class="ex-action textarea-mono" rows="2">${esc((ex||{}).action||'')}</textarea>
+      </div>
+      <button class="btn btn-danger btn-sm" style="margin-top:18px" onclick="this.closest('.example-row').remove()">✕</button>
+    </div>`;
+}
+
+function personaConstraintHTML(i, c) {
+  return `
+    <div class="constraint-row" id="con-row-${i}">
+      <input type="text" class="con-text" value="${esc(c||'')}">
+      <button class="btn btn-danger btn-sm" onclick="this.closest('.constraint-row').remove()">✕</button>
+    </div>`;
+}
+
+function personaAddExample() {
+  const container = document.getElementById('p-examples');
+  const i = container.children.length;
+  container.insertAdjacentHTML('beforeend', personaExampleHTML(i, {}));
+}
+
+function personaAddConstraint() {
+  const container = document.getElementById('p-constraints');
+  const i = container.children.length;
+  container.insertAdjacentHTML('beforeend', personaConstraintHTML(i, ''));
+}
+
+function personaBuildFromForm(originalId) {
+  const id = document.getElementById('p-id').value.trim();
+  const name = document.getElementById('p-name').value.trim();
+  const persona_type = document.getElementById('p-type').value;
+  const identity_prompt = document.getElementById('p-identity').value.trim();
+
+  const behavior_examples = [];
+  document.querySelectorAll('.example-row').forEach(row => {
+    const s = row.querySelector('.ex-situation').value.trim();
+    const a = row.querySelector('.ex-action').value.trim();
+    if (s || a) behavior_examples.push({ situation: s, action: a });
+  });
+
+  const constraints = [];
+  document.querySelectorAll('.con-text').forEach(inp => {
+    const v = inp.value.trim();
+    if (v) constraints.push(v);
+  });
+
+  return { id, name, persona_type, identity_prompt, behavior_examples, constraints, metadata: {} };
+}
+
+async function personaSave(originalId, isNew) {
+  const data = personaBuildFromForm(originalId);
+  if (!data.id || !data.name) { alert('請填寫角色 ID 和名稱'); return; }
+  // Preserve calibration form state — personaSelect() re-renders the editor and resets them
+  const savedCalibExamples = document.getElementById('p-calib-examples')?.value;
+  const savedCalibIters = document.getElementById('p-calib-iters')?.value;
+  try {
+    if (isNew) {
+      await api('POST', '/personas', data);
+    } else {
+      await api('PUT', '/personas/' + originalId, data);
+    }
+    await loadPersonaTab();
+    editingPersona = data.id;
+    renderPersonaList();
+    personaSelect(data.id);
+    // Restore calibration state after editor re-render
+    const exEl = document.getElementById('p-calib-examples');
+    const itEl = document.getElementById('p-calib-iters');
+    if (exEl && savedCalibExamples) exEl.value = savedCalibExamples;
+    if (itEl && savedCalibIters)   itEl.value = savedCalibIters;
+    alert(isNew ? '角色已建立！' : '角色已儲存！');
+  } catch(e) { alert('儲存失敗：' + e.message); }
+}
+
+async function personaDelete(id) {
+  if (!confirm(`確定要刪除角色「${id}」嗎？`)) return;
+  try {
+    await api('DELETE', '/personas/' + id);
+    editingPersona = null;
+    await loadPersonaTab();
+    document.getElementById('persona-editor-area').innerHTML = `
+      <div class="empty-state" style="height:100%">
+        <div class="icon">👤</div><p>角色已刪除</p>
+      </div>`;
+  } catch(e) { alert('刪除失敗：' + e.message); }
+}
+
+async function personaCalibrate(id) {
+  const rawExamples = document.getElementById('p-calib-examples').value.trim();
+  const maxIters = parseInt(document.getElementById('p-calib-iters').value) || 5;
+  const statusDiv = document.getElementById('p-calib-status');
+  const dotEl = document.getElementById('p-calib-dot');
+  const statusTextEl = document.getElementById('p-calib-status-text');
+
+  let examples;
+  try {
+    if (!rawExamples) throw new Error('請先在上方填入範例 JSON（至少一筆）');
+    examples = JSON.parse(rawExamples);
+    if (!Array.isArray(examples) || !examples.length) throw new Error('必須為非空 JSON 陣列');
+    examples.forEach((e, i) => {
+      if (!e.situation || !e.expected_action)
+        throw new Error(`第 ${i+1} 筆範例缺少 situation 或 expected_action 欄位`);
+    });
+  } catch(e) {
+    statusDiv.style.display = 'block';
+    dotEl.className = 'dot error';
+    statusTextEl.textContent = '⚠ ' + e.message;
+    statusDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+
+  statusDiv.style.display = 'block';
+  dotEl.className = 'dot running';
+  statusTextEl.textContent = '調校進行中，請稍候...（LLM 推理中，可能需要數十秒）';
+  document.getElementById('p-calib-log').innerHTML = '';
+  document.getElementById('p-calib-btn').disabled = true;
+  statusDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  try {
+    const result = await api('POST', '/personas/' + id + '/calibrate', {
+      examples, max_iterations: maxIters, save: true
+    });
+
+    // Render log
+    const logEl = document.getElementById('p-calib-log');
+    result.log.forEach(iter => {
+      const good = iter.avg_score >= 7.5;
+      logEl.innerHTML += `
+        <div class="iter-row">
+          <span class="iter-score ${good ? 'good' : 'bad'}">
+            第 ${iter.iteration} 輪：${iter.avg_score}/10
+          </span>
+          ${iter.details.map(d => `<div class="text-sm" style="margin-top:4px">
+            ▸ 情境「${esc(d.situation.slice(0,40))}…」→ ${d.score}/10：${esc(d.feedback)}
+          </div>`).join('')}
+        </div>`;
+    });
+
+    const converged = result.converged;
+    document.getElementById('p-calib-dot').className = 'dot ' + (converged ? 'done' : 'ready');
+    document.getElementById('p-calib-status-text').textContent =
+      converged
+        ? `✅ 調校完成（${result.iterations_run} 輪收斂）`
+        : `⚠️ 已達上限（${result.iterations_run} 輪），建議手動調整`;
+
+    // Reload persona and update identity_prompt field
+    await loadPersonaTab();
+    const updated = allPersonasList.find(p => p.id === id);
+    if (updated) {
+      const field = document.getElementById('p-identity');
+      if (field) field.value = updated.identity_prompt;
+    }
+  } catch(e) {
+    document.getElementById('p-calib-dot').className = 'dot error';
+    document.getElementById('p-calib-status-text').textContent = '調校失敗：' + e.message;
+  } finally {
+    document.getElementById('p-calib-btn').disabled = false;
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  TAB 3: SCENARIO EDITOR
+// ═══════════════════════════════════════════════════════
+let editingScenario = null;
+let allScenariosList = [];
+
+async function loadScenarioTab() {
+  [allScenariosList, allPersonasList] = await Promise.all([
+    api('GET', '/scenarios'),
+    api('GET', '/personas'),
+  ]);
+  renderScenarioList();
+}
+
+function renderScenarioList() {
+  const el = document.getElementById('scenario-list-panel');
+  if (!allScenariosList.length) {
+    el.innerHTML = '<div class="text-sm">尚無情境，點「＋ 新增」建立</div>';
+    return;
+  }
+  el.innerHTML = allScenariosList.map(s => `
+    <div class="item-card${editingScenario === s.id ? ' selected' : ''}" onclick="scenarioSelect('${s.id}')">
+      <div class="item-card-title">${esc(s.title)}</div>
+      <div class="item-card-sub">${esc(s.id)} · ${s.personas.length} 個角色 · ${s.rules.max_turns} 輪</div>
+    </div>`).join('');
+}
+
+function scenarioSelect(id) {
+  editingScenario = id;
+  renderScenarioList();
+  const s = allScenariosList.find(x => x.id === id);
+  if (s) renderScenarioEditor(s, false);
+}
+
+function scenarioNew() {
+  editingScenario = null;
+  renderScenarioList();
+  renderScenarioEditor({
+    id: '', title: '', world_context: '', trigger_event: '',
+    personas: [], rules: { max_turns: 10, turn_order: 'round_robin', allow_event_injection: true }
+  }, true);
+}
+
+function renderScenarioEditor(s, isNew) {
+  const area = document.getElementById('scenario-editor-area');
+  const personaCheckboxes = allPersonasList.map(p => `
+    <label class="persona-checkbox-item">
+      <input type="checkbox" name="s-personas" value="${p.id}"
+        ${(s.personas||[]).includes(p.id) ? 'checked' : ''}>
+      <span>${esc(p.name)}</span>
+      <span class="tag">${esc(p.persona_type)}</span>
+    </label>`).join('');
+
+  area.innerHTML = `
+    <div class="section-title">${isNew ? '新增情境' : '編輯情境'}</div>
+
+    <div style="display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-bottom:12px;">
+      <div class="field">
+        <label>情境 ID</label>
+        <input type="text" id="s-id" value="${esc(s.id)}" placeholder="my-scenario-id" ${isNew ? '' : 'disabled'}>
+      </div>
+      <div class="field">
+        <label>標題</label>
+        <input type="text" id="s-title" value="${esc(s.title)}" placeholder="情境標題">
+      </div>
+    </div>
+
+    <div class="field" style="margin-bottom:12px;">
+      <label>世界背景 (World Context)</label>
+      <textarea id="s-world" rows="4">${esc(s.world_context)}</textarea>
+    </div>
+
+    <div class="field" style="margin-bottom:12px;">
+      <label>觸發事件 (Trigger Event)</label>
+      <textarea id="s-trigger" rows="3">${esc(s.trigger_event)}</textarea>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <label style="font-size:12px;font-weight:600;color:#555;display:block;margin-bottom:8px;">
+        參與角色（可多選）
+      </label>
+      ${allPersonasList.length
+        ? `<div class="persona-checkbox-list">${personaCheckboxes}</div>`
+        : '<div class="text-sm">尚無角色，請先在「角色管理」頁面新增</div>'
+      }
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px;">
+      <div class="field">
+        <label>最大回合數</label>
+        <input type="number" id="s-max-turns" value="${s.rules.max_turns}" min="1" max="50">
+      </div>
+      <div class="field">
+        <label>輪次順序</label>
+        <select id="s-turn-order">
+          <option value="round_robin" ${s.rules.turn_order==='round_robin'?'selected':''}>round_robin（輪流）</option>
+          <option value="moderator_driven" ${s.rules.turn_order==='moderator_driven'?'selected':''}>moderator_driven（LLM 決定）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>允許事件注入</label>
+        <select id="s-allow-inject">
+          <option value="true" ${s.rules.allow_event_injection?'selected':''}>是</option>
+          <option value="false" ${!s.rules.allow_event_injection?'selected':''}>否</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row-end">
+      ${!isNew ? `<button class="btn btn-danger" onclick="scenarioDelete('${s.id}')">刪除情境</button>` : ''}
+      <button class="btn btn-primary" onclick="scenarioSave('${s.id}', ${isNew})">${isNew ? '建立情境' : '儲存變更'}</button>
+    </div>
+  `;
+}
+
+async function scenarioSave(originalId, isNew) {
+  const id = document.getElementById('s-id').value.trim();
+  const title = document.getElementById('s-title').value.trim();
+  const world_context = document.getElementById('s-world').value.trim();
+  const trigger_event = document.getElementById('s-trigger').value.trim();
+  const max_turns = parseInt(document.getElementById('s-max-turns').value) || 10;
+  const turn_order = document.getElementById('s-turn-order').value;
+  const allow_event_injection = document.getElementById('s-allow-inject').value === 'true';
+  const personas = [...document.querySelectorAll('input[name="s-personas"]:checked')].map(el => el.value);
+
+  if (!id || !title) { alert('請填寫情境 ID 和標題'); return; }
+  if (!personas.length) { alert('請至少選擇一個參與角色'); return; }
+
+  const data = {
+    id, title, world_context, trigger_event, personas,
+    rules: { max_turns, turn_order, allow_event_injection }
+  };
+
+  try {
+    if (isNew) {
+      await api('POST', '/scenarios', data);
+    } else {
+      await api('PUT', '/scenarios/' + originalId, data);
+    }
+    await loadScenarioTab();
+    editingScenario = id;
+    renderScenarioList();
+    scenarioSelect(id);
+    alert(isNew ? '情境已建立！' : '情境已儲存！');
+    // Refresh simulation tab dropdown
+    await simInit();
+  } catch(e) { alert('儲存失敗：' + e.message); }
+}
+
+async function scenarioDelete(id) {
+  if (!confirm(`確定要刪除情境「${id}」嗎？`)) return;
+  try {
+    await api('DELETE', '/scenarios/' + id);
+    editingScenario = null;
+    await loadScenarioTab();
+    document.getElementById('scenario-editor-area').innerHTML = `
+      <div class="empty-state" style="height:100%">
+        <div class="icon">📋</div><p>情境已刪除</p>
+      </div>`;
+    await simInit();
+  } catch(e) { alert('刪除失敗：' + e.message); }
+}
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+simInit();
+</script>
+</body>
+</html>

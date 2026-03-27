@@ -1,0 +1,14 @@
+{
+  "id": "trump-press-conference",
+  "title": "Trump Press Conference",
+  "world_context": "A White House press conference in 2025. Donald Trump is taking questions from reporters on trade policy with Iran.",
+  "trigger_event": "A reporter asks: 'Mr. President, what is the goal of this action in Iran? And why are we the one to attack first?'",
+  "personas": [
+    "donald-trump"
+  ],
+  "rules": {
+    "max_turns": 5,
+    "turn_order": "round_robin",
+    "allow_event_injection": true
+  }
+}
